@@ -1,5 +1,16 @@
 # astro-loader-google-docs
 
+## 1.0.0
+
+### Major Changes
+
+- Mark the package as stable with a 1.0.0 release. The API does not change.
+
+### Patch Changes
+
+- Updated dependencies
+  - google-docs-sync@1.0.0
+
 ## 0.2.2
 
 ### Patch Changes
