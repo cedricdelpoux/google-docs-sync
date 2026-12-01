@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.2.3
+
+### Patch Changes
+
+- Updated dependencies
+  - google-docs-sync@1.0.0
+
 ## 3.2.2
 
 ### Patch Changes
