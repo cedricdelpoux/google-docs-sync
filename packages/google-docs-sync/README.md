@@ -18,7 +18,7 @@
 
 ---
 
-`google-docs-sync` syncs a [Google Drive](https://drive.google.com/) folder of [Google Docs](https://docs.google.com/) to a local directory of Markdown or MDX files, with their images. It is the framework-agnostic core of [gatsby-source-google-docs](https://github.com/cedricdelpoux/google-docs-sync/tree/main/packages/gatsby-source-google-docs), [astro-loader-google-docs](https://github.com/cedricdelpoux/google-docs-sync/tree/main/packages/astro-loader-google-docs) and [next-google-docs](https://github.com/cedricdelpoux/google-docs-sync/tree/main/packages/next-google-docs), and it works with any static site generator or script: use it from a build script, a content loader or the command line.
+`google-docs-sync` keeps a local copy of a [Google Drive](https://drive.google.com/) folder of [Google Docs](https://docs.google.com/) up to date, as Markdown or MDX files with their images. Each sync fetches again only the documents changed since the last one. It is the framework-agnostic core of [gatsby-source-google-docs](https://github.com/cedricdelpoux/google-docs-sync/tree/main/packages/gatsby-source-google-docs), [astro-loader-google-docs](https://github.com/cedricdelpoux/google-docs-sync/tree/main/packages/astro-loader-google-docs) and [next-google-docs](https://github.com/cedricdelpoux/google-docs-sync/tree/main/packages/next-google-docs), and it works with any static site generator or script: use it from a build script, a content loader or the command line.
 
 The Markdown conversion is done by [google-docs-to-markdown](https://github.com/cedricdelpoux/google-docs-sync/tree/main/packages/google-docs-to-markdown).
 

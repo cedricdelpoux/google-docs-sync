@@ -16,7 +16,7 @@
 
 ---
 
-Use Google Docs as a content source. This monorepo holds the packages that read a Google Doc, convert it to Markdown or MDX, and handle the Google authentication they need.
+Use Google Docs as a content source. This monorepo holds the packages that keep a local copy of a Google Drive folder up to date as Markdown or MDX, handle the Google authentication they need, and put all of it in Gatsby, Astro and Next.js sites.
 
 <table>
   <tr>
@@ -45,7 +45,7 @@ Use Google Docs as a content source. This monorepo holds the packages that read 
     <td valign="middle"><a href="./packages/google-docs-sync"><img align="texttop" src="https://img.shields.io/static/v1?style=flat-square&label=%20&message=google-docs-sync&color=000605&logo=github&logoColor=white&labelColor=000605" alt="npm"></a></td>
     <td valign="middle"><a href="https://www.npmjs.com/package/google-docs-sync"><img align="texttop" src="https://img.shields.io/npm/v/google-docs-sync.svg?style=flat-square" alt="npm"></a></td>
     <td valign="middle"><img align="texttop" src="https://img.shields.io/npm/dt/google-docs-sync.svg?style=flat-square&label=Downloads" alt="Downloads"></td>
-    <td valign="middle">Incremental sync, images, CLI</td>
+    <td valign="middle">Local cache, incremental sync, images</td>
   </tr>
   <tr>
     <td align="center" valign="middle"><a href="./packages/gatsby-source-google-docs"><img align="texttop" src=".github/assets/icons/gatsby-source-google-docs.svg" width="38" height="20" alt="gatsby-source-google-docs"></a></td>
