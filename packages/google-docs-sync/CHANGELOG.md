@@ -1,5 +1,11 @@
 # google-docs-sync
 
+## 1.0.1
+
+### Patch Changes
+
+- Describe the package as a local Markdown or MDX cache of your Google Docs, mirroring the Drive folder tree.
+
 ## 1.0.0
 
 ### Major Changes

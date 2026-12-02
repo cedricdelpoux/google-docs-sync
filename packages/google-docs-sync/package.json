@@ -1,6 +1,6 @@
 {
   "name": "google-docs-sync",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Local Markdown or MDX cache of your Google Docs, mirroring the Drive folder tree: incremental sync, images, CLI",
   "repository": {
     "type": "git",
