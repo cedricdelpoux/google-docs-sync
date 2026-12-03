@@ -8,3 +8,4 @@ package-lock.json
 **/examples/*/.astro
 **/examples/*/.next
 coverage
+.claude
