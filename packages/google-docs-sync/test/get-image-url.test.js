@@ -69,4 +69,15 @@ describe("getImageUrlParameters", () => {
 
     expect(getImageUrlParameters(options)).toBe("=w1600-h800-c")
   })
+
+  test("asks for JPEG images with the jpeg format", () => {
+    expect(getImageUrlParameters({imagesOptions: {format: "jpeg"}})).toBe("=rj")
+  })
+
+  test("asks for WebP images with the webp format", () => {
+    expect(
+      getImageUrlParameters({imagesOptions: {width: 1600, format: "webp"}})
+    ).toBe("=w1600-rw")
+    expect(getImageUrlParameters({imagesOptions: {format: "webp"}})).toBe("=rw")
+  })
 })

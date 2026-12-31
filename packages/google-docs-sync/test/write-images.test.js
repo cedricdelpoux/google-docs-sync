@@ -171,6 +171,87 @@ test("downloads an image at the size of the options", async () => {
   )
 })
 
+const createPng = (colorType, chunk = "") =>
+  Buffer.concat([
+    Buffer.from("89504e470d0a1a0a", "hex"),
+    Buffer.alloc(17),
+    Buffer.from([colorType]),
+    Buffer.from(`${chunk}IDAT`),
+  ])
+
+test.each([
+  {image: "an opaque PNG", content: createPng(2), isConverted: true},
+  {image: "a PNG with alpha", content: createPng(6), isConverted: false},
+  {
+    image: "a PNG with a transparent color",
+    content: createPng(2, "tRNS"),
+    isConverted: false,
+  },
+  {image: "a GIF", content: "GIF89a", isConverted: false},
+])(
+  "asks for $image as JPEG only if nothing is lost",
+  async ({content, isConverted}) => {
+    downloadImage.mockImplementation(async ({url, directory, name}) => {
+      const fileName = `${name}.${url.includes("-rj") ? "jpg" : "png"}`
+
+      await mkdir(directory, {recursive: true})
+      await writeFile(join(directory, fileName), content)
+
+      return fileName
+    })
+
+    await write({
+      isStored: false,
+      options: {imagesOptions: {width: 1600, format: "jpeg"}},
+    })
+
+    expect(downloadImage.mock.calls.map(([{url}]) => url)).toEqual(
+      ["=w1600", ...(isConverted ? ["=w1600-rj"] : [])].map((parameters) =>
+        IMAGE_URL.replace("=s2048", parameters)
+      )
+    )
+    expect(await readdir(store.imagesDirectory("1Tn1dCbIc"))).toEqual([
+      `${IMAGE_ID}.${isConverted ? "jpg" : "png"}`,
+    ])
+  }
+)
+
+test("keeps the PNG when its JPEG fails, and asks for it again", async () => {
+  let isFailing = true
+
+  downloadImage.mockImplementation(async ({url, directory, name}) => {
+    const isJpeg = url.includes("=rj")
+
+    if (isJpeg && isFailing) throw new Error("429 Too Many Requests")
+
+    const fileName = `${name}.${isJpeg ? "jpg" : "png"}`
+
+    await mkdir(directory, {recursive: true})
+    await writeFile(join(directory, fileName), createPng(2))
+
+    return fileName
+  })
+
+  const options = {imagesOptions: {format: "jpeg"}}
+  const first = await write({isStored: false, options})
+
+  expect(first.documents[0].markdown).toContain("images/home/alt-text.png")
+  expect(logger.warn).toHaveBeenCalledWith(
+    "429 Too Many Requests, keeping the PNG"
+  )
+
+  isFailing = false
+  downloadImage.mockClear()
+
+  const second = await write({isStored: false, options})
+
+  expect(downloadImage).toHaveBeenCalledTimes(1)
+  expect(second.documents[0].markdown).toContain("images/home/alt-text.jpg")
+  expect(await readdir(store.imagesDirectory("1Tn1dCbIc"))).toEqual([
+    `${IMAGE_ID}.jpg`,
+  ])
+})
+
 test("downloads an image at its original size when it cannot be resized", async () => {
   downloadImage.mockRejectedValueOnce(
     Object.assign(new Error("400 Bad Request"), {status: 400})

@@ -7,12 +7,14 @@ const getImageUrlParameters = (options) => {
 
   if (!imagesOptions) return ""
 
-  const {width, height, crop} = imagesOptions
+  const {width, height, crop, format} = imagesOptions
   const params = []
 
   if (isSizeValid(width)) params.push(`w${width}`)
   if (isSizeValid(height)) params.push(`h${height}`)
   if (crop === true) params.push("c")
+  if (format === "webp") params.push("rw")
+  if (format === "jpeg") params.push("rj")
 
   return params.length ? `=${params.join("-")}` : ""
 }

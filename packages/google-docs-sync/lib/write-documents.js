@@ -9,6 +9,7 @@ import _sumBy from "lodash/sumBy.js"
 import {createLimit} from "./create-limit.js"
 import {downloadImage} from "./download-image.js"
 import {getImageUrl} from "./get-image-url.js"
+import {isOpaquePng} from "./is-opaque-png.js"
 
 const IMAGES_DIR = "images"
 const MAX_PARALLEL_DOWNLOADS = 8
@@ -51,6 +52,49 @@ const downloadResizedImage = async ({
     logger.warn(`${e.message}, downloading it at its original size`)
 
     return downloadImage({url, directory, name})
+  }
+}
+
+/** JPEG flattens transparency and keeps a single frame of a GIF. */
+const isAwaitingJpeg = async (filePath, {imagesOptions}) =>
+  imagesOptions?.format === "jpeg" &&
+  extname(filePath) === ".png" &&
+  isOpaquePng(filePath)
+
+const downloadInFormat = async (parameters) => {
+  const {url, options, logger, directory, name, storedFileName} = parameters
+  const {imagesOptions} = options
+
+  if (imagesOptions?.format !== "jpeg") return downloadResizedImage(parameters)
+
+  const fileName =
+    storedFileName ??
+    (await downloadResizedImage({
+      ...parameters,
+      options: {
+        ...options,
+        imagesOptions: {...imagesOptions, format: undefined},
+      },
+    }))
+  const filePath = join(directory, fileName)
+
+  if (!(await isAwaitingJpeg(filePath, options))) return fileName
+
+  try {
+    const jpegFileName = await downloadImage({
+      url: getImageUrl(url, options),
+      directory,
+      name,
+    })
+
+    // The same name would mean the PNG was just written over
+    if (jpegFileName !== fileName) await rm(filePath)
+
+    return jpegFileName
+  } catch (e) {
+    logger.warn(`${e.message}, keeping the PNG`)
+
+    return fileName
   }
 }
 
@@ -142,12 +186,13 @@ async function writeImages({
   }
 
   const download = (image, url) =>
-    downloadResizedImage({
+    downloadInFormat({
       url,
       options,
       logger,
       directory: storeDirectory,
       name: image.id,
+      storedFileName: storedImages.get(image.id),
     })
 
   const downloadToStore = async (image) => {
@@ -168,18 +213,24 @@ async function writeImages({
     images.map(async (image) => {
       const storedFileName = storedImages.get(image.id)
 
-      if (storedFileName) return storedFileName
+      // A PNG left by a failed JPEG download is tried again
+      if (
+        storedFileName &&
+        !(await isAwaitingJpeg(join(storeDirectory, storedFileName), options))
+      ) {
+        return storedFileName
+      }
 
       try {
         const fileName = await limit(() => downloadToStore(image))
 
-        downloadedCount++
+        if (fileName !== storedFileName) downloadedCount++
 
         return fileName
       } catch (e) {
         logger.warn(e.message)
 
-        return null
+        return storedFileName
       }
     })
   )
