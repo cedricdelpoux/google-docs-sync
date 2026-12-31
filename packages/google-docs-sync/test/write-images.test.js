@@ -13,6 +13,7 @@ import {join} from "node:path"
 import {setTimeout as delay} from "node:timers/promises"
 
 import {GoogleDocument} from "google-docs-to-markdown"
+import sharp from "sharp"
 
 import {downloadImage} from "../lib/download-image.js"
 import {createStore} from "../lib/store.js"
@@ -171,34 +172,79 @@ test("downloads an image at the size of the options", async () => {
   )
 })
 
-const createPng = (colorType, chunk = "") =>
-  Buffer.concat([
-    Buffer.from("89504e470d0a1a0a", "hex"),
-    Buffer.alloc(17),
-    Buffer.from([colorType]),
-    Buffer.from(`${chunk}IDAT`),
+const createPng = ({channels = 3, alpha = 1, palette, grayscale} = {}) => {
+  const image = sharp({
+    create: {
+      width: 2,
+      height: 2,
+      channels,
+      background: {r: 200, g: 100, b: 50, alpha},
+    },
+  })
+
+  return (grayscale ? image.toColourspace("b-w") : image)
+    .png({palette})
+    .toBuffer()
+}
+
+const createAnimatedPng = async () => {
+  const png = await createPng()
+  const idat = png.indexOf("IDAT") - 4
+
+  return Buffer.concat([
+    png.subarray(0, idat),
+    Buffer.from("\0\0\0\bacTL\0\0\0\x02\0\0\0\0\0\0\0\0", "latin1"),
+    png.subarray(idat),
   ])
+}
+
+const downloadContent = (content) =>
+  downloadImage.mockImplementation(async ({url, directory, name}) => {
+    const fileName = `${name}.${/[=-]rj/.test(url) ? "jpg" : "png"}`
+
+    await mkdir(directory, {recursive: true})
+    await writeFile(join(directory, fileName), content)
+
+    return fileName
+  })
 
 test.each([
-  {image: "an opaque PNG", content: createPng(2), isConverted: true},
-  {image: "a PNG with alpha", content: createPng(6), isConverted: false},
+  {image: "an opaque PNG", create: () => createPng(), isConverted: true},
   {
-    image: "a PNG with a transparent color",
-    content: createPng(2, "tRNS"),
+    image: "a PNG with an unused alpha channel",
+    create: () => createPng({channels: 4}),
+    isConverted: true,
+  },
+  {
+    image: "an opaque grayscale PNG",
+    create: () => createPng({grayscale: true}),
+    isConverted: true,
+  },
+  {
+    image: "an opaque palette PNG",
+    create: () => createPng({palette: true}),
+    isConverted: true,
+  },
+  {
+    image: "a transparent PNG",
+    create: () => createPng({channels: 4, alpha: 0.5}),
     isConverted: false,
   },
-  {image: "a GIF", content: "GIF89a", isConverted: false},
+  {
+    image: "a transparent palette PNG",
+    create: () => createPng({channels: 4, alpha: 0, palette: true}),
+    isConverted: false,
+  },
+  {image: "an animated PNG", create: createAnimatedPng, isConverted: false},
+  {
+    image: "a GIF",
+    create: () => Buffer.from("GIF89a"),
+    isConverted: false,
+  },
 ])(
   "asks for $image as JPEG only if nothing is lost",
-  async ({content, isConverted}) => {
-    downloadImage.mockImplementation(async ({url, directory, name}) => {
-      const fileName = `${name}.${url.includes("-rj") ? "jpg" : "png"}`
-
-      await mkdir(directory, {recursive: true})
-      await writeFile(join(directory, fileName), content)
-
-      return fileName
-    })
+  async ({create, isConverted}) => {
+    downloadContent(await create())
 
     await write({
       isStored: false,
@@ -216,6 +262,41 @@ test.each([
   }
 )
 
+test("converts a PNG with an unused alpha channel already in the store", async () => {
+  const directory = store.imagesDirectory("1Tn1dCbIc")
+  const png = await createPng({channels: 4})
+
+  await mkdir(directory, {recursive: true})
+  await writeFile(join(directory, `${IMAGE_ID}.png`), png)
+  downloadContent(png)
+
+  await write({isStored: false, options: {imagesOptions: {format: "jpeg"}}})
+
+  expect(downloadImage).toHaveBeenCalledTimes(1)
+  expect(downloadImage.mock.calls[0][0].url).toContain("=rj")
+  expect(await readdir(directory)).toEqual([`${IMAGE_ID}.jpg`])
+})
+
+test("keeps every PNG and warns once when sharp is missing", async () => {
+  downloadContent(await createPng())
+  vi.doMock("sharp", () => {
+    throw new Error("not installed")
+  })
+
+  try {
+    await write({isStored: false, options: {imagesOptions: {format: "jpeg"}}})
+  } finally {
+    vi.doUnmock("sharp")
+  }
+
+  expect(downloadImage).toHaveBeenCalledTimes(1)
+  expect(downloadImage.mock.calls[0][0].url).toBe(IMAGE_URL)
+  expect(logger.warn).toHaveBeenCalledTimes(1)
+  expect(logger.warn).toHaveBeenCalledWith(
+    expect.stringContaining("npm install sharp")
+  )
+})
+
 test("keeps the PNG when its JPEG fails, and asks for it again", async () => {
   let isFailing = true
 
@@ -227,7 +308,7 @@ test("keeps the PNG when its JPEG fails, and asks for it again", async () => {
     const fileName = `${name}.${isJpeg ? "jpg" : "png"}`
 
     await mkdir(directory, {recursive: true})
-    await writeFile(join(directory, fileName), createPng(2))
+    await writeFile(join(directory, fileName), await createPng())
 
     return fileName
   })

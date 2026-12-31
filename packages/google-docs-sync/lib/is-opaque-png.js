@@ -1,18 +1,38 @@
 import {readFile} from "node:fs/promises"
 
-const SIGNATURE = "89504e470d0a1a0a"
-const COLOR_TYPE_OFFSET = 25
-const TRUECOLOR = 2
+// libvips only reads the first frame of an animated PNG, without saying so
+const isAnimated = (content) =>
+  content.subarray(0, content.indexOf("IDAT")).includes("acTL")
 
-const isOpaquePng = async (filePath) => {
+const isOpaquePng = async (filePath, sharp) => {
   const content = await readFile(filePath)
-  const header = content.subarray(0, content.indexOf("IDAT"))
 
-  return (
-    content.subarray(0, 8).toString("hex") === SIGNATURE &&
-    content[COLOR_TYPE_OFFSET] === TRUECOLOR &&
-    !header.includes("tRNS")
-  )
+  if (isAnimated(content)) return false
+
+  try {
+    const image = sharp(content)
+    const {format} = await image.metadata()
+
+    return format === "png" && (await image.stats()).isOpaque
+  } catch {
+    // An unreadable image is left as it is
+    return false
+  }
 }
 
-export {isOpaquePng}
+// sharp is an optional peer dependency
+const loadPngCheck = async (logger) => {
+  try {
+    const {default: sharp} = await import("sharp")
+
+    return (filePath) => isOpaquePng(filePath, sharp)
+  } catch (e) {
+    logger.warn(
+      `The "jpeg" format needs sharp, keeping the PNG images: install it with "npm install sharp" (${e.message})`
+    )
+
+    return async () => false
+  }
+}
+
+export {isOpaquePng, loadPngCheck}

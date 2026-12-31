@@ -9,7 +9,7 @@ import _sumBy from "lodash/sumBy.js"
 import {createLimit} from "./create-limit.js"
 import {downloadImage} from "./download-image.js"
 import {getImageUrl} from "./get-image-url.js"
-import {isOpaquePng} from "./is-opaque-png.js"
+import {loadPngCheck} from "./is-opaque-png.js"
 
 const IMAGES_DIR = "images"
 const MAX_PARALLEL_DOWNLOADS = 8
@@ -56,13 +56,14 @@ const downloadResizedImage = async ({
 }
 
 /** JPEG flattens transparency and keeps a single frame of a GIF. */
-const isAwaitingJpeg = async (filePath, {imagesOptions}) =>
+const isAwaitingJpeg = async (filePath, {imagesOptions}, isOpaquePng) =>
   imagesOptions?.format === "jpeg" &&
   extname(filePath) === ".png" &&
   isOpaquePng(filePath)
 
 const downloadInFormat = async (parameters) => {
   const {url, options, logger, directory, name, storedFileName} = parameters
+  const {isOpaquePng} = parameters
   const {imagesOptions} = options
 
   if (imagesOptions?.format !== "jpeg") return downloadResizedImage(parameters)
@@ -78,7 +79,7 @@ const downloadInFormat = async (parameters) => {
     }))
   const filePath = join(directory, fileName)
 
-  if (!(await isAwaitingJpeg(filePath, options))) return fileName
+  if (!(await isAwaitingJpeg(filePath, options, isOpaquePng))) return fileName
 
   try {
     const jpegFileName = await downloadImage({
@@ -151,6 +152,7 @@ async function writeImages({
   store,
   refetchDocument,
   limit,
+  isOpaquePng,
 }) {
   const {images} = googleDocument
 
@@ -193,6 +195,7 @@ async function writeImages({
       directory: storeDirectory,
       name: image.id,
       storedFileName: storedImages.get(image.id),
+      isOpaquePng,
     })
 
   const downloadToStore = async (image) => {
@@ -216,7 +219,11 @@ async function writeImages({
       // A PNG left by a failed JPEG download is tried again
       if (
         storedFileName &&
-        !(await isAwaitingJpeg(join(storeDirectory, storedFileName), options))
+        !(await isAwaitingJpeg(
+          join(storeDirectory, storedFileName),
+          options,
+          isOpaquePng
+        ))
       ) {
         return storedFileName
       }
@@ -287,6 +294,10 @@ async function writeDocuments({
   const outputDir = options.outputDir
   const extension = options.extension
   const limit = createLimit(MAX_PARALLEL_DOWNLOADS)
+  const isOpaquePng =
+    options.imagesOptions?.format === "jpeg" && !options.skipImages
+      ? await loadPngCheck(logger)
+      : undefined
 
   const results = await Promise.all(
     googleDocuments.map(async ({googleDocument, isStored}) => {
@@ -310,6 +321,7 @@ async function writeDocuments({
           store,
           refetchDocument,
           limit,
+          isOpaquePng,
         })
         markdown = writtenImages.markdown
       }
